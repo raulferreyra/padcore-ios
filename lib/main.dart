@@ -1,121 +1,282 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 
 void main() {
-  runApp(const MyApp());
+  WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setPreferredOrientations([
+    DeviceOrientation.landscapeLeft,
+    DeviceOrientation.landscapeRight,
+  ]);
+  runApp(const PadCoreApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class PadCoreApp extends StatelessWidget {
+  const PadCoreApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
-      ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+    return const MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'PadCore',
+      home: ScorePage(),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+class ScorePage extends StatefulWidget {
+  const ScorePage({super.key});
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  State<ScorePage> createState() => _ScorePageState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+class _ScorePageState extends State<ScorePage> {
+  int pointsLeft = 0;
+  int pointsRight = 0;
+  int gamesLeft = 0;
+  int gamesRight = 0;
+  int setsLeft = 0;
+  int setsRight = 0;
+  bool leftServes = true;
 
-  void _incrementCounter() {
+  final List<String> pointNames = ['0', '15', '30', '40', 'AD'];
+  final List<List<dynamic>> history = [];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => askWhoServes());
+  }
+
+  void resetMatch() {
+    pointsLeft = 0;
+    pointsRight = 0;
+    gamesLeft = 0;
+    gamesRight = 0;
+    setsLeft = 0;
+    setsRight = 0;
+    history.clear();
+  }
+
+  void askWhoServes() {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Nuevo Partido'),
+          content: const Text('¿Quién saca primero?'),
+          actions: [
+            TextButton(
+              onPressed: () {
+                setState(() {
+                  resetMatch();
+                  leftServes = true;
+                });
+                Navigator.pop(context);
+              },
+              child: const Text('EQUIPO IZQUIERDA'),
+            ),
+            TextButton(
+              onPressed: () {
+                setState(() {
+                  resetMatch();
+                  leftServes = false;
+                });
+                Navigator.pop(context);
+              },
+              child: const Text('EQUIPO DERECHA'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void saveState() {
+    history.add([
+      pointsLeft,
+      pointsRight,
+      gamesLeft,
+      gamesRight,
+      setsLeft,
+      setsRight,
+      leftServes,
+    ]);
+  }
+
+  void undo() {
+    if (history.isEmpty) return;
     setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
+      final state = history.removeLast();
+      pointsLeft = state[0];
+      pointsRight = state[1];
+      gamesLeft = state[2];
+      gamesRight = state[3];
+      setsLeft = state[4];
+      setsRight = state[5];
+      leftServes = state[6];
     });
   }
 
-  @override
-  Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
+  void addPoint(bool isLeft) {
+    setState(() {
+      saveState();
+
+      if (isLeft) {
+        if (pointsRight == 4) {
+          pointsRight = 3;
+        } else if (pointsLeft == 3 && pointsRight == 3) {
+          pointsLeft = 4;
+        } else if (pointsLeft == 4) {
+          winGame(true);
+        } else if (pointsLeft == 3 && pointsRight < 3) {
+          winGame(true);
+        } else {
+          pointsLeft++;
+        }
+      } else {
+        if (pointsLeft == 4) {
+          pointsLeft = 3;
+        } else if (pointsRight == 3 && pointsLeft == 3) {
+          pointsRight = 4;
+        } else if (pointsRight == 4) {
+          winGame(false);
+        } else if (pointsRight == 3 && pointsLeft < 3) {
+          winGame(false);
+        } else {
+          pointsRight++;
+        }
+      }
+    });
+  }
+
+  void winGame(bool isLeft) {
+    pointsLeft = 0;
+    pointsRight = 0;
+
+    if (isLeft) {
+      gamesLeft++;
+    } else {
+      gamesRight++;
+    }
+
+    leftServes = !leftServes;
+
+    if ((gamesLeft >= 6 && gamesLeft - gamesRight >= 2) || gamesLeft == 7) {
+      setsLeft++;
+      gamesLeft = 0;
+      gamesRight = 0;
+    }
+
+    if ((gamesRight >= 6 && gamesRight - gamesLeft >= 2) || gamesRight == 7) {
+      setsRight++;
+      gamesLeft = 0;
+      gamesRight = 0;
+    }
+  }
+
+  Widget teamPanel({required bool isLeft}) {
+    final int points = isLeft ? pointsLeft : pointsRight;
+    final int games = isLeft ? gamesLeft : gamesRight;
+    final int sets = isLeft ? setsLeft : setsRight;
+    final bool serves = isLeft ? leftServes : !leftServes;
+
+    return Expanded(
+      child: Container(
+        margin: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          color: isLeft ? const Color(0xFF1E3A5F) : const Color(0xFF5F1E1E),
+          borderRadius: BorderRadius.circular(12),
+        ),
         child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Text('You have pushed the button this many times:'),
             Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+              serves ? '● SACA' : ' ',
+              style: const TextStyle(
+                color: Colors.amber,
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            Text(
+              isLeft ? 'EQUIPO IZQ' : 'EQUIPO DER',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'SETS: $sets    GAMES: $games',
+              style: const TextStyle(color: Colors.white, fontSize: 16),
+            ),
+            Text(
+              pointNames[points],
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 90,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                ElevatedButton(
+                  onPressed: undo,
+                  child: const Text('-', style: TextStyle(fontSize: 28)),
+                ),
+                const SizedBox(width: 12),
+                ElevatedButton(
+                  onPressed: () => addPoint(isLeft),
+                  child: const Text('+', style: TextStyle(fontSize: 28)),
+                ),
+              ],
             ),
           ],
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF121212),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Row(
+              children: [
+                const Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Text(
+                      'PadCore',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+                ElevatedButton(
+                  onPressed: askWhoServes,
+                  child: const Text('NUEVO PARTIDO'),
+                ),
+                const SizedBox(width: 12),
+              ],
+            ),
+            Expanded(
+              child: Row(
+                children: [teamPanel(isLeft: true), teamPanel(isLeft: false)],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
